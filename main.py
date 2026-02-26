@@ -1,4 +1,4 @@
-import re
+import re, sqlite3
 from collections import defaultdict
 
 def normalize(string):
@@ -97,7 +97,7 @@ def search(query, titles, titles_index):
     for title_id in ranking:
         tmp.append(DL_distance(normalize(query), normalize(titles[title_id])))
     tmp = countring_sort(tmp, len(tmp), max(tmp))
-    return tmp
+    return ranking
 
 titles = ["apple lue", "blue lock", "something blue"]
 titles_index = titles_to_inverted_index(titles)

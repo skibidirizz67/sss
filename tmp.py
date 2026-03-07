@@ -3,7 +3,7 @@ from collections import defaultdict
 
 def normalize(string):
     normalized = string.lower()
-    normalized = re.sub(r'[^\w\s]', '', normalized)
+    normalized = re.sub(r'[^\w\s]', ' ', normalized)
     normalized = re.sub(r' +', ' ', normalized)
     normalized = normalized.strip()
     return normalized

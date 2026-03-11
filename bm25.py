@@ -63,19 +63,24 @@ def _compute_tfc(tf, dl, avgdl, k1, b, delta):
     return num / den + delta
 
 def _build_scores_index(vocab_size, corpus_tokens, idf_array, avgdl, k1, b, delta):
-    scores_index = [{} for _ in range(vocab_size)]
+    scores_index = [() for _ in range(vocab_size)]
     for doc_idx, doc_tokens in enumerate(corpus_tokens):
         dl = len(doc_tokens)
         tf_for_doc = Counter(doc_tokens)
         for token, tf in tf_for_doc.items():
             tfc = _compute_tfc(tf, dl, avgdl, k1, b, delta)
-            scores_index[token][doc_idx] = idf_array[token] * tfc
+            score = idf_array[token] * tfc
+            scores_index[token] = (doc_idx, score)
     return scores_index
+
+
+def build_trie(tire-find):
+    return value
 
 def get_scores(query_tokens, scores_index, N):
     scores = [0 for _ in range(N)]
     for token in query_tokens:
-        for doc_idx, score in scores_index[token].items():
+        for doc_idx, score in scores_index[token]:
             scores[doc_idx] += score
     return scores
 

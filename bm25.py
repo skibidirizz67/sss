@@ -1,4 +1,4 @@
-import re, math, sqlite3, random
+import re, math, sqlite3, random, itertools
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
@@ -66,42 +66,69 @@ def _DL_distance(a, b, t):
         da[a[i-1]] = i
     return d[n+1][m+1]
 
-def _find_closest(ctx, word, t=(1/3)):
+def _quickselect(arr, k):
+    vals = arr[:]
+    target = k - 1
+    def partition(l, r, pi):
+        pv = vals[pi]
+        vals[pi], vals[r] = vals[r], vals[pi]
+        store = l
+        for i in range(l, r):
+            if vals[i] > pv:
+                vals[store], vals[i] = vals[i], vals[store]
+                store += 1
+        vals[store], vals[r] = vals[r], vals[store]
+        return store
+    l, r = 0, len(arr) - 1
+    while True:
+        if l == r:
+            threshold = vals[l]
+            break
+        pi = random.randint(l, r)
+        pos = partition(l, r, pi)
+        if pos == target:
+            threshold = vals[pos]
+            break
+        elif pos < target:
+            l = pos + 1
+        else:
+            r = pos - 1
+    greater = [i for i, v in enumerate(arr) if v > threshold]
+    equal = []
+    if threshold > 0:
+        equal = [i for i, v in enumerate(arr) if v == threshold]
+    chosen = greater + equal[:max(0, k - len(greater))]
+    return sorted(((i, arr[i]) for i in chosen), key=lambda a: a[1], reverse=True)
+
+def _find_closest(ctx, word, t=(1/3), k=5):
     word_trigrams = _get_trigrams(word)
     candidates = []
     for trigram in word_trigrams:
         candidates.extend(ctx.trigram_index[trigram])
-    candidates = set(candidates)
-
-    best = -1
-    best_dist = 1
-    best_idf = 0
+    candidates = list(set(candidates))
+    term_ids = []
+    term_dist = []
     for cand in candidates:
         l = len(ctx.inv_vocab[cand])
-        dist = _DL_distance(word, ctx.inv_vocab[cand], l * t) / l
-        idf = ctx.idf_array[cand]
-        if dist > best_dist: continue
-        if dist == best_dist and idf < best_idf: continue 
-        best = cand
-        best_dist = dist
-        best_idf = ctx.idf_array[cand]
-
-    return best
+        dist = _DL_distance(word, ctx.inv_vocab[cand], l * t)
+        if dist <= l*t:
+            term_ids.append(cand)
+            term_dist.append(dist / l)
+    if len(term_dist) == 0:
+        return []
+    top_k = _quickselect(term_dist, min(k, len(term_dist)))
+    return [term_ids[term_id] for term_id, _ in top_k]
 
 def _tokenize_query(ctx, query):
     tokens = []
-    replaced = []
     for word in query.split():
         if word not in ctx.vocab:
-            closest = _find_closest(ctx, word)
-            if closest >= 0:
-                tokens.append(closest)
-                replaced.append(1)
-            replaced.append(-1)
+            closest_terms = _find_closest(ctx, word)
+            if len(closest_terms) > 0:
+                tokens.append(closest_terms)
         else:
-            tokens.append(ctx.vocab[word])
-            replaced.append(0)
-    return tokens, replaced
+            tokens.append([ctx.vocab[word]])
+    return tokens
 
 def _tokenize_corpus(vocab, corpus):
     corpus_tokens = []
@@ -160,45 +187,21 @@ def get_scores(query_tokens, scores_index, N):
             scores[doc_idx] += score
     return scores
 
-def _quickselect(arr, k):
-    vals = arr[:]
-    target = k - 1
-    def partition(l, r, pi):
-        pv = vals[pi]
-        vals[pi], vals[r] = vals[r], vals[pi]
-        store = l
-        for i in range(l, r):
-            if vals[i] > pv:
-                vals[store], vals[i] = vals[i], vals[store]
-                store += 1
-        vals[store], vals[r] = vals[r], vals[store]
-        return store
-    l, r = 0, len(arr) - 1
-    while True:
-        if l == r:
-            threshold = vals[l]
-            break
-        pi = random.randint(l, r)
-        pos = partition(l, r, pi)
-        if pos == target:
-            threshold = vals[pos]
-            break
-        elif pos < target:
-            l = pos + 1
-        else:
-            r = pos - 1
-    greater = [i for i, v in enumerate(arr) if v > threshold]
-    equal = []
-    if threshold > 0:
-        equal = [i for i, v in enumerate(arr) if v == threshold]
-    chosen = greater + equal[:max(0, k - len(greater))]
-    return sorted(((i, arr[i]) for i in chosen), key=lambda a: a[1], reverse=True)
+def _expand_query(query_tokens):
+    return list(itertools.product(*query_tokens))
 
 def get_top_k(ctx, query, k=10):
-    query_tokens, replaced = _tokenize_query(ctx, _normalize([query])[0])
-    scores = get_scores(query_tokens, ctx.scores_index, ctx.N)
-    k = min(k, ctx.N)
-    return _quickselect(scores, k)
+    query_tokens = _tokenize_query(ctx, _normalize([query])[0])
+    if len(query_tokens) == 0:
+        return []
+    queries = _expand_query(query_tokens)
+    best = [(0, 0)]
+    for query in queries:
+        scores = get_scores(query, ctx.scores_index, ctx.N)
+        top_k = _quickselect(scores, min(k, ctx.N))
+        if top_k[0][1] > best[0][1]:
+            best = top_k
+    return best
 
 def bm25_init(corpus, k1=1.2, b=0.75, delta=0.5):
     ctx = Context()
@@ -220,6 +223,17 @@ def bm25_init(corpus, k1=1.2, b=0.75, delta=0.5):
 
     return ctx
 
+con = sqlite3.connect("movies.db")
+con.row_factory = sqlite3.Row
+cur = con.cursor()
+cur.execute("SELECT Title FROM movies;")
+corpus = [row["Title"] for row in cur]
 
-ctx = bm25_init(["spider man", "the godfather", "umasume"]) # resolve index dict tuple
-print(get_top_k(ctx, "pidor the man"))
+ctx = bm25_init(corpus)
+
+while True:
+    query = input()
+    top_k = get_top_k(ctx, query)
+    for docid, score in top_k:
+        print(" ", corpus[docid], score)
+    print()

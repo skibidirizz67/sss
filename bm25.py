@@ -7,64 +7,8 @@ class Context:
     N = 0
     vocab = {}
     inv_vocab = []
-    trigram_index = {}
-    idf_array = []
+    vocab_trig_index = {}
     scores_index = []
-
-def _normalize(texts):
-    normalized_texts = []
-    for text in texts:
-        normalized = text.lower()
-        normalized = re.sub(r"[^\w\s]", " ", normalized)
-        normalized = re.sub(r" +", " ", normalized)
-        normalized = normalized.strip()
-        normalized_texts.append(normalized)
-    return normalized_texts
-
-def _get_trigrams(word):
-    if len(word) <= 3: return [word]
-    trigrams = []
-    for i in range(len(word)-2):
-        trigrams.append(word[i:i+3])
-    return set(trigrams)
-
-def _build_trigram_index(vocab):
-    trigram_index = defaultdict(list)
-    for word, word_id in vocab.items():
-        for trigram in _get_trigrams(word):
-            trigram_index[trigram].append(word_id)
-    return trigram_index
-
-def _DL_distance(a, b, t):
-    n = len(a)
-    m = len(b)
-    if abs(m-n) > t: return t+1
-    da = {}
-    d = [[0] * (m + 2) for _ in range(n + 2)]
-    maxdist = n + m
-    d[0][0] = maxdist
-    for i in range(n+1):
-        d[i+1][0] = maxdist
-        d[i+1][1] = i
-    for j in range(m+1):
-        d[0][j+1] = maxdist
-        d[1][j+1] = j
-    for i in range(1, n+1):
-        db = 0
-        for j in range(1, m+1):
-            k = da.get(b[j-1], 0)
-            l = db
-            if a[i-1] == b[j-1]:
-                cost = 0
-                db = j
-            else: cost = 1
-            d[i+1][j+1] = min([d[i  ][j] + cost,
-                               d[i+1][j] + 1,
-                               d[i][j+1] + 1,
-                               d[k  ][l] + (i-k-1) + cost + (j-l-1)])
-            if min(d[i+1]) > t: return t+1
-        da[a[i-1]] = i
-    return d[n+1][m+1]
 
 def _quickselect(arr, k):
     vals = arr[:]
@@ -100,32 +44,89 @@ def _quickselect(arr, k):
     chosen = greater + equal[:max(0, k - len(greater))]
     return sorted(((i, arr[i]) for i in chosen), key=lambda a: a[1], reverse=True)
 
-def _find_closest(ctx, word, t=(1/3), k=5):
-    word_trigrams = _get_trigrams(word)
-    candidates = []
-    for trigram in word_trigrams:
-        candidates.extend(ctx.trigram_index[trigram])
-    candidates = list(set(candidates))
-    term_ids = []
-    term_dist = []
-    for cand in candidates:
-        l = len(ctx.inv_vocab[cand])
-        dist = _DL_distance(word, ctx.inv_vocab[cand], l * t)
-        if dist <= l*t:
-            term_ids.append(cand)
-            term_dist.append(dist / l)
-    if len(term_dist) == 0:
-        return []
-    top_k = _quickselect(term_dist, min(k, len(term_dist)))
-    return [term_ids[term_id] for term_id, _ in top_k]
+def _normalize(texts):
+    single = type(texts) == str
+    if single: texts = [texts]
+    normalized_texts = []
+    for text in texts:
+        normalized = text.lower()
+        normalized = re.sub(r"[^\w\s]", " ", normalized)
+        normalized = re.sub(r" +", " ", normalized)
+        normalized = normalized.strip()
+        normalized_texts.append(normalized)
+    return normalized_texts[0] if single else normalized_texts
+
+def _get_trigrams(text):
+    if len(text) <= 3: return [text]
+    trigrams = []
+    for i in range(len(text)-2):
+        trigrams.append(text[i:i+3])
+    return set(trigrams)
+
+def _DL_distance(a, b, t):
+    n = len(a)
+    m = len(b)
+    if abs(m-n) > t: return t+1
+    da = {}
+    d = [[0] * (m + 2) for _ in range(n + 2)]
+    maxdist = n + m
+    d[0][0] = maxdist
+    for i in range(n+1):
+        d[i+1][0] = maxdist
+        d[i+1][1] = i
+    for j in range(m+1):
+        d[0][j+1] = maxdist
+        d[1][j+1] = j
+    for i in range(1, n+1):
+        db = 0
+        for j in range(1, m+1):
+            k = da.get(b[j-1], 0)
+            l = db
+            if a[i-1] == b[j-1]:
+                cost = 0
+                db = j
+            else: cost = 1
+            d[i+1][j+1] = min([d[i  ][j] + cost,
+                               d[i+1][j] + 1,
+                               d[i][j+1] + 1,
+                               d[k  ][l] + (i-k-1) + cost + (j-l-1)])
+            if min(d[i+1]) > t: return t+1
+        da[a[i-1]] = i
+    return d[n+1][m+1]
+
+def _build_vocab_trig_index(vocab):
+    vocab_trig_index = defaultdict(list)
+    for term, term_id in vocab.items():
+        for trigram in _get_trigrams(term):
+            vocab_trig_index[trigram].append(term_id)
+    return vocab_trig_index
+
+def _print_tokens(ctx, tokens):
+    for token in tokens: print(ctx.inv_vocab[token], end=" ")
+    print()
+
+def _find_closest(ctx, word, t=0.3, k=15):
+    tokens = []
+    dists = []
+    for trigram in _get_trigrams(word):
+        for token in ctx.vocab_trig_index[trigram]:
+            if token in tokens: continue
+            l = len(ctx.inv_vocab[token])
+            t_real = round(l * t)
+            dist = _DL_distance(word, ctx.inv_vocab[token], t_real)
+            if dist <= t_real:
+                tokens.append(token)
+                dists.append(dist / l)
+    if len(dists) == 0: return []
+    top_k = _quickselect(dists, min(k, len(dists)))
+    return [tokens[token] for token, _ in top_k]
 
 def _tokenize_query(ctx, query):
     tokens = []
-    for word in query.split():
+    for word in set(query.split()):
         if word not in ctx.vocab:
-            closest_terms = _find_closest(ctx, word)
-            if len(closest_terms) > 0:
-                tokens.append(closest_terms)
+            closest_tokens = _find_closest(ctx, word)
+            if len(closest_tokens) > 0: tokens.append(closest_tokens)
         else:
             tokens.append([ctx.vocab[word]])
     return tokens
@@ -149,7 +150,7 @@ def _build_df_array(vocab_size, corpus_tokens):
     return df_array
 
 def _compute_idf(N, df):
-    return math.log((N + 1) / df)
+    return math.log(1 + (N - df + 0.5) / (df + 0.5))
 
 def _build_idf_array(N, df_array):
     idf_array = []
@@ -165,7 +166,7 @@ def _get_avgdl(corpus_tokens):
     return avgdl
 
 def _compute_tfc(tf, dl, avgdl, k1, b, delta):
-    num = (k1 + 1) * tf
+    num = tf
     den = k1 * (1 - b + b * (dl / avgdl)) + tf
     return num / den + delta
 
@@ -188,15 +189,13 @@ def get_scores(query_tokens, scores_index, N):
     return scores
 
 def _expand_query(query_tokens):
-    return list(itertools.product(*query_tokens))
+    return reversed(list(itertools.product(*query_tokens)))
 
-def get_top_k(ctx, query, k=10):
-    query_tokens = _tokenize_query(ctx, _normalize([query])[0])
-    if len(query_tokens) == 0:
-        return []
-    queries = _expand_query(query_tokens)
+def search(ctx, query, k=10):
+    query_tokens = _tokenize_query(ctx, _normalize(query))
+    if len(query_tokens) == 0: return []
     best = [(0, 0)]
-    for query in queries:
+    for query in _expand_query(query_tokens):
         scores = get_scores(query, ctx.scores_index, ctx.N)
         top_k = _quickselect(scores, min(k, ctx.N))
         if top_k[0][1] > best[0][1]:
@@ -206,19 +205,14 @@ def get_top_k(ctx, query, k=10):
 def bm25_init(corpus, k1=1.2, b=0.75, delta=0.5):
     ctx = Context()
 
-    vocab = {}
-    corpus_tokens = _tokenize_corpus(vocab, _normalize(corpus))
-    ctx.vocab = vocab
-    ctx.inv_vocab = [word for word, _ in vocab.items()]
-    ctx.trigram_index = _build_trigram_index(ctx.vocab)
+    corpus_tokens = _tokenize_corpus(ctx.vocab, _normalize(corpus))
+    ctx.N = len(corpus_tokens)
+    ctx.inv_vocab = [word for word, _ in ctx.vocab.items()]
+    ctx.vocab_trig_index = _build_vocab_trig_index(ctx.vocab)
 
     vocab_size = len(ctx.vocab)
-    ctx.N = len(corpus_tokens)
-    avgdl = _get_avgdl(corpus_tokens)
-
     idf_array = _build_idf_array(ctx.N, _build_df_array(vocab_size, corpus_tokens))
-    ctx.idf_array = idf_array
-
+    avgdl = _get_avgdl(corpus_tokens)
     ctx.scores_index = _build_scores_index(vocab_size, corpus_tokens, idf_array, avgdl, k1, b, delta)
 
     return ctx
@@ -230,10 +224,9 @@ cur.execute("SELECT Title FROM movies;")
 corpus = [row["Title"] for row in cur]
 
 ctx = bm25_init(corpus)
-
 while True:
     query = input()
-    top_k = get_top_k(ctx, query)
+    top_k = search(ctx, query)
     for docid, score in top_k:
         print(" ", corpus[docid], score)
     print()

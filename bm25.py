@@ -1,51 +1,21 @@
-import re, math, sqlite3, random, itertools
+import re, math, sqlite3, random, itertools, heapq
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Dict, List, Tuple, Sequence
+import numpy as np
 
 @dataclass
 class Context:
-    N = 0
-    vocab = {}
-    inv_vocab = []
-    vocab_trig_index = {}
-    scores_index = []
+    N: int = 0
+    vocab: Dict[str, int] = field(default_factory=dict)
+    inv_vocab: List[str] = field(default_factory=list)
+    vocab_trig_index: Dict[str, List[int]] = field(default_factory=dict)
+    scores_index: List[List[Tuple[int, float]]] = field(default_factory=list)
+    idf_array: List[float] = field(default_factory=list)
+    avgdl: float = 0.0
 
-def _quickselect(arr, k):
-    vals = arr[:]
-    target = k - 1
-    def partition(l, r, pi):
-        pv = vals[pi]
-        vals[pi], vals[r] = vals[r], vals[pi]
-        store = l
-        for i in range(l, r):
-            if vals[i] > pv:
-                vals[store], vals[i] = vals[i], vals[store]
-                store += 1
-        vals[store], vals[r] = vals[r], vals[store]
-        return store
-    l, r = 0, len(arr) - 1
-    while True:
-        if l == r:
-            threshold = vals[l]
-            break
-        pi = random.randint(l, r)
-        pos = partition(l, r, pi)
-        if pos == target:
-            threshold = vals[pos]
-            break
-        elif pos < target:
-            l = pos + 1
-        else:
-            r = pos - 1
-    greater = [i for i, v in enumerate(arr) if v > threshold]
-    equal = []
-    if threshold > 0:
-        equal = [i for i, v in enumerate(arr) if v == threshold]
-    chosen = greater + equal[:max(0, k - len(greater))]
-    return sorted(((i, arr[i]) for i in chosen), key=lambda a: a[1], reverse=True)
-
-def _normalize(texts):
-    single = type(texts) == str
+def _normalize(texts: Sequence[str] | str):
+    single = isinstance(texts, str)
     if single: texts = [texts]
     normalized_texts = []
     for text in texts:
@@ -56,7 +26,7 @@ def _normalize(texts):
         normalized_texts.append(normalized)
     return normalized_texts[0] if single else normalized_texts
 
-def _get_trigrams(text):
+def _get_trigrams(text: str):
     if len(text) <= 3: return [text]
     trigrams = []
     for i in range(len(text)-2):
@@ -94,18 +64,22 @@ def _DL_distance(a, b, t):
         da[a[i-1]] = i
     return d[n+1][m+1]
 
-def _build_vocab_trig_index(vocab):
+def _build_vocab_trig_index(vocab: Dict[str,int]):
     vocab_trig_index = defaultdict(list)
     for term, term_id in vocab.items():
         for trigram in _get_trigrams(term):
             vocab_trig_index[trigram].append(term_id)
     return vocab_trig_index
 
-def _print_tokens(ctx, tokens):
-    for token in tokens: print(ctx.inv_vocab[token], end=" ")
-    print()
+def get_top_k_idx(arr, k, asc=1):
+    arr_np = np.array(arr)
+    top_k_idx_unsorted = np.argpartition(arr_np, -k)[-k:]
+    top_k_val_unsorted = arr_np[top_k_idx_unsorted]
+    sort_k_idx = np.argsort(top_k_val_unsorted)
+    top_k_idx_sorted = top_k_idx_unsorted[sort_k_idx][::asc]
+    return top_k_idx_sorted
 
-def _find_closest(ctx, word, t=0.3, k=15):
+def _find_closest(ctx: Context, word: str, t=0.3, k=15):
     tokens = []
     dists = []
     for trigram in _get_trigrams(word):
@@ -118,8 +92,12 @@ def _find_closest(ctx, word, t=0.3, k=15):
                 tokens.append(token)
                 dists.append(dist / l)
     if len(dists) == 0: return []
-    top_k = _quickselect(dists, min(k, len(dists)))
-    return [tokens[token] for token, _ in top_k]
+    if len(dists) < k: k = len(dists)
+    top_k_idx = get_top_k_idx(dists, k, 1)
+    top_k = []
+    for idx in top_k_idx:
+        top_k.append(tokens[idx])
+    return top_k
 
 def _tokenize_query(ctx, query):
     tokens = []
@@ -191,16 +169,19 @@ def get_scores(query_tokens, scores_index, N):
 def _expand_query(query_tokens):
     return reversed(list(itertools.product(*query_tokens)))
 
-def search(ctx, query, k=10):
+def bm25_search(ctx, query, k=10):
     query_tokens = _tokenize_query(ctx, _normalize(query))
     if len(query_tokens) == 0: return []
-    best = [(0, 0)]
+    best_top_k_idx = [0]
     for query in _expand_query(query_tokens):
         scores = get_scores(query, ctx.scores_index, ctx.N)
-        top_k = _quickselect(scores, min(k, ctx.N))
-        if top_k[0][1] > best[0][1]:
-            best = top_k
-    return best
+        top_k_idx = get_top_k_idx(scores, k, -1)
+        if scores[top_k_idx[0]] > scores[best_top_k_idx[0]]:
+            best_top_k_idx = top_k_idx
+    best_top_k = []
+    for idx in best_top_k_idx:
+        best_top_k.append((idx, scores[idx]))
+    return best_top_k
 
 def bm25_init(corpus, k1=1.2, b=0.75, delta=0.5):
     ctx = Context()
@@ -226,7 +207,7 @@ corpus = [row["Title"] for row in cur]
 ctx = bm25_init(corpus)
 while True:
     query = input()
-    top_k = search(ctx, query)
+    top_k = bm25_search(ctx, query)
     for docid, score in top_k:
         print(" ", corpus[docid], score)
     print()

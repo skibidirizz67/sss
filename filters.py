@@ -44,12 +44,16 @@ def filters_init(corpus):
 
 def get_candidates(ctx, filters):
     result = set(i for i in range(ctx.N))
+    year_cands = set()
     for year in filters["year"]:
-        result &= set(ctx.release_year_index[year])
+        year_cands |= set(ctx.release_year_index[year])
+    if len(year_cands) > 0: result &= year_cands
     for genre in filters["genre"]:
         result &= set(ctx.genre_index[genre])
+    director_cands = set()
     for director in filters["director"]:
-        result &= set(ctx.director_index[director])
+        director_cands |= set(ctx.director_index[director])
+    if len(director_cands) > 0: result &= director_cands
     for company in filters["company"]:
         result &= set(ctx.production_company_index[company])
     return result

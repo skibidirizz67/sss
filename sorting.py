@@ -11,12 +11,12 @@ class Context:
     sorted_year: List(int)
 
 def sort(doc_ids, corpus, option, reverse=False):
-    return sorted(doc_ids, key=lambda i: corpus[i][option], reverse=reverse)
+    return sorted(doc_ids, key=lambda i: corpus[i[0]][option], reverse=reverse)
 
-con = sqlite3.connect("movies.db")
-con.row_factory = sqlite3.Row
-cur = con.cursor()
-cur.execute("SELECT title, rating, popularity, release_year FROM movies;")
-corpus = cur.fetchall()
-
-print(sort([i for i in range(10000)], corpus, "title", True))
+#con = sqlite3.connect("movies.db")
+#con.row_factory = sqlite3.Row
+#cur = con.cursor()
+#cur.execute("SELECT title, rating, popularity, release_year FROM movies;")
+#corpus = cur.fetchall()
+#
+#print(sort([i for i in range(10000)], corpus, "title", True))

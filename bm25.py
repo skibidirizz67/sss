@@ -200,16 +200,16 @@ def bm25_init(corpus, k1=1.2, b=0.75, delta=0.5):
 
     return ctx
 
-con = sqlite3.connect("movies.db")
-con.row_factory = sqlite3.Row
-cur = con.cursor()
-cur.execute("SELECT Title FROM movies;")
-corpus = [row["Title"] for row in cur]
-
-ctx = bm25_init(corpus)
-while True:
-    query = input()
-    top_k = bm25_search(ctx, query)
-    for docid, score in top_k:
-        print(" ", corpus[docid], score)
-    print()
+#con = sqlite3.connect("movies.db")
+#con.row_factory = sqlite3.Row
+#cur = con.cursor()
+#cur.execute("SELECT Title FROM movies;")
+#corpus = [row["Title"] for row in cur]
+#
+#ctx = bm25_init(corpus)
+#while True:
+#    query = input()
+#    top_k = bm25_search(ctx, query)
+#    for docid, score in top_k:
+#        print(" ", corpus[docid], score)
+#    print()

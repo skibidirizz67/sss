@@ -42,6 +42,9 @@ def filters_init(corpus):
 
     return ctx
 
+def filters_frame():
+    return {"year": [], "genre": [], "director": [], "company": []}
+
 def get_candidates(ctx, filters):
     result = set(i for i in range(ctx.N))
     year_cands = set()
@@ -64,8 +67,8 @@ cur = con.cursor()
 cur.execute("SELECT release_year, genres, director, production_companies FROM movies;")
 corpus = cur.fetchall()
 
-ctx = filters_init(corpus)
-filters = {"year": [], "genre": [], "director": [], "company": []}
-filters["year"] = [int(v) for v in input().split(",")]
-filters["genre"] = [s for s in input().split(",") if s != ""]
-print(get_candidates(ctx, filters))
+#ctx = filters_init(corpus)
+#filters = {"year": [], "genre": [], "director": [], "company": []}
+#filters["year"] = [int(v) for v in input().split(",")]
+#filters["genre"] = [s for s in input().split(",") if s != ""]
+#print(get_candidates(ctx, filters))

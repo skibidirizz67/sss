@@ -1,106 +1,44 @@
-import re, sqlite3
-from collections import defaultdict
+from database_interface import DBI_init, DBI_get_full, DBI_get_col, DBI_close
+from bm25 import bm25_init, bm25_search
+from filters import filters_init, filters_frame, get_candidates
+from sorting import sort
 
-def normalize(string):
-    normalized = string.lower()
-    normalized = re.sub(r'[^\w\s]', '', normalized)
-    normalized = re.sub(r' +', ' ', normalized)
-    normalized = normalized.strip()
-    normalized = " " + normalized + " "
-    return normalized
+def init():
+    DBI_init()
+    titles = DBI_get_col("title")
+    bm25_ctx = bm25_init(titles)
+    corpus = DBI_get_full()
+    filters_ctx = filters_init(corpus)
+    return bm25_ctx, filters_ctx
 
-def trigram_to_uint64(trigram):
-    b = trigram.encode('utf-8')
-    return (b[0] << 16) | (b[1] << 8) | b[2]
+def make_filter(text):
+    normalized = text.lower().replace(" ", "")
+    return [s for s in normalized.split(",") if s != ""]
 
-def tokenize(string):
-    trigrams = []
-    for i in range(len(string)-2):
-        trigram = trigram_to_uint64(string[i:i+3])
-        if trigram not in trigrams:
-            trigrams.append(trigram)
-    return trigrams
+def search(bm25_ctx, filters_ctx):
+    query = input("Text: ")
+    print("Filters")
+    filters = filters_frame()
+    filters["year"] = [int(x) for x in make_filter(input("Year: "))]
+    filters["genre"] = make_filter(input("Genres: "))
+    filters["director"] = make_filter(input("Director: "))
+    filters["production_companies"] = make_filter(input("Productions: "))
+    order_opt = input("Order by: ").lower().replace(" ", "")
+    order = input("Order: ").lower().replace(" ", "") == "desc"
 
-def build_inverted_index(titles_tokens):
-    inverted_index = defaultdict(list)
-    for i, tokens in enumerate(titles_tokens):
-        for token in tokens:
-            inverted_index[token].append(i)
-    return inverted_index
+    top_k = bm25_search(bm25_ctx, query)
+    filter_cnds = get_candidates(filters_ctx, filters)
+    final = top_k
+    if filter_cnds != filters_frame():
+        final = [x for x in top_k if x[0] in filter_cnds]
+    
+    if order_opt != "":
+        final = sort(final, corpus, order_opt, order)
 
-def titles_to_inverted_index(titles):
-    titles_tokens = []
-    for title in titles:
-        titles_tokens.append(tokenize(normalize(title)))
-    inverted_index = build_inverted_index(titles_tokens)
-    return inverted_index
+    for docid, score in final:
+        print(" ", corpus[docid]["title"], score)
 
-def countring_sort(arr, n, maxv):
-    counts = [0] * (maxv+1)
-    out = [0] * n
-    for i in range(n): counts[arr[i]] += 1
-    for i in range(1, maxv + 1): counts[i] += counts[i-1]
-    for i in range(n - 1, -1, -1):
-        out[counts[arr[i]]-1] = arr[i]
-        counts[arr[i]] -= 1
-    return out
+bm25_ctx, filters_ctx = init()
+corpus = DBI_get_full()
+search(bm25_ctx, filters_ctx)
 
-def countring_sort_dict(arr, keys, n, maxv):
-    counts = [0] * (maxv+1)
-    out = [0] * n
-    for i in range(n): counts[arr[i]] += 1
-    for i in range(1, maxv + 1): counts[i] += counts[i-1]
-    for i in range(n - 1, -1, -1):
-        out[counts[arr[i]]-1] = keys[i]
-        counts[arr[i]] -= 1
-    return out
-
-def DL_distance(a, b):
-    al = len(a)
-    bl = len(b)
-    da = {}
-    d = [[0] * (bl + 2) for _ in range(al + 2)]
-    maxdist = al + bl
-    d[0][0] = maxdist
-    for i in range(al+1):
-        d[i+1][0] = maxdist
-        d[i+1][1] = i
-    for j in range(bl+1):
-        d[0][j+1] = maxdist
-        d[1][j+1] = j
-    for i in range(1, al+1):
-        db = 0
-        for j in range(1, bl+1):
-            k = da.get(b[j-1], 0)
-            l = db
-            if a[i-1] == b[j-1]:
-                cost = 0
-                db = j
-            else: cost = 1
-            d[i+1][j+1] = min([d[i  ][j] + cost,
-                               d[i+1][j] + 1,
-                               d[i][j+1] + 1,
-                               d[k  ][l] + (i-k-1) + cost + (j-l-1)])
-        da[a[i-1]] = i
-    return d[al+1][bl+1]
-
-def search(query, titles, titles_index):
-    query_tokens = tokenize(normalize(query))
-    counts = defaultdict(int)
-    for token in query_tokens:
-        for i in titles_index.get(token, []):
-            counts[i] += 1
-    vals = list(counts.values())
-    keys = list(counts.keys())
-    ranking = countring_sort_dict(vals, keys, len(vals), max(vals))
-    tmp = []
-    for title_id in ranking:
-        tmp.append(DL_distance(normalize(query), normalize(titles[title_id])))
-    tmp = countring_sort(tmp, len(tmp), max(tmp))
-    return ranking
-
-titles = ["apple lue", "blue lock", "something blue"]
-titles_index = titles_to_inverted_index(titles)
-
-query = "lock blue"
-print(search(query, titles, titles_index))

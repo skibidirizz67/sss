@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Tuple, Sequence
 import numpy as np
 
+from filters import *
+
 @dataclass
 class Context:
     N: int = 0

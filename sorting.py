@@ -11,7 +11,9 @@ class Context:
     sorted_year: List(int)
 
 def sort(doc_ids, corpus, option, reverse=False):
-    return sorted(doc_ids, key=lambda i: corpus[i[0]][option], reverse=reverse)
+    if option in corpus[0].keys():
+        return sorted(doc_ids, key=lambda i: corpus[i][option], reverse=reverse)
+    return doc_ids
 
 #con = sqlite3.connect("movies.db")
 #con.row_factory = sqlite3.Row

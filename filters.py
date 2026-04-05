@@ -1,74 +1,83 @@
-import sqlite3
 from dataclasses import dataclass, field
-from typing import Dict, List, Tuple, Sequence
-from collections import Counter, defaultdict
+from collections import defaultdict
+from typing import Dict
+import sqlite3
+from database_interface import DBI_get_full, DBI_init
 
 @dataclass
-class Context:
-    N: int = 0
-    release_year_index: Dict(int, List(int)) = field(default_factory=dict)
-    genre_index: Dict(str, List(int)) = field(default_factory=dict)
-    director_index: Dict(str, List(int)) = field(default_factory=dict)
-    production_company_index: Dict(str, List(int)) = field(default_factory=dict)
+class FilterContext:
+    genres_index: Dict = field(default_factory=lambda: defaultdict(list))
+    years_index: Dict = field(default_factory=lambda: defaultdict(list))
+    productions_index: Dict = field(default_factory=lambda: defaultdict(list))
+    directors_index: Dict = field(default_factory=lambda: defaultdict(list))
+    cast_index: Dict = field(default_factory=lambda: defaultdict(list))
 
-def build_index_from_column(column):
-    index = defaultdict(list)
-    for doc_id, val in enumerate(column):
-        index[val].append(doc_id)
-    return index
+@dataclass
+class Ffilter:
+    genres_wl: list = None
+    is_broad: bool = False
+    genres_bl: list = None
+    years: list = None
+    productions: list = None
+    directors: list = None
+    cast: list = None
 
-def build_index_from_list_column(column, separator="|"):
-    index = defaultdict(list)
-    for doc_id, vals in enumerate(column):
-        for val in vals.split(separator):
-            index[val].append(doc_id)
-    return index
+def movies_to_fcxt(movies):
+    fctx = FilterContext()
+    for movie in movies:
+        movie_id = movie["id"]
+        for genre in movie["genres"].lower().split("|"):
+            fctx.genres_index[genre].append(movie_id)
+        fctx.years_index[int(movie["release_year"])].append(movie_id)
+        for production in movie["production_companies"].lower().split("|"):
+            fctx.productions_index[production].append(movie_id)
+        fctx.directors_index[movie["director"].lower()].append(movie_id)
+        for actor in movie["cast"].lower().split("|"):
+            fctx.cast_index[actor].append(movie_id)
+    return fctx
 
-def filters_init(corpus):
-    ctx = Context()
-    ctx.N = len(corpus)
-
-    release_year_column = [doc["release_year"] for doc in corpus]
-    ctx.release_year_index = build_index_from_column(release_year_column)
-    
-    genres_column = [doc["genres"] for doc in corpus]
-    ctx.genre_index = build_index_from_list_column(genres_column)
-
-    director_column = [doc["director"] for doc in corpus]
-    ctx.director_index = build_index_from_column(director_column)
-
-    production_companies_column = [doc["production_companies"] for doc in corpus]
-    ctx.production_company_index = build_index_from_list_column(production_companies_column)
-
-    return ctx
-
-def filters_frame():
-    return {"year": [], "genre": [], "director": [], "company": []}
-
-def get_candidates(ctx, filters):
-    result = set(i for i in range(ctx.N))
-    year_cands = set()
-    for year in filters["year"]:
-        year_cands |= set(ctx.release_year_index[year])
-    if len(year_cands) > 0: result &= year_cands
-    for genre in filters["genre"]:
-        result &= set(ctx.genre_index[genre])
-    director_cands = set()
-    for director in filters["director"]:
-        director_cands |= set(ctx.director_index[director])
-    if len(director_cands) > 0: result &= director_cands
-    for company in filters["company"]:
-        result &= set(ctx.production_company_index[company])
+def retrieve_posting(index, tags):
+    result = set(index[tags[0]])
+    for tag in tags[1:]:
+        result &= set(index[tag])
     return result
 
-con = sqlite3.connect("movies.db")
-con.row_factory = sqlite3.Row
-cur = con.cursor()
-cur.execute("SELECT release_year, genres, director, production_companies FROM movies;")
-corpus = cur.fetchall()
+def retrieve_posting_broad(index, tags):
+    result = set()
+    for tag in tags:
+        result |= set(index[tag])
+    return result
 
-#ctx = filters_init(corpus)
-#filters = {"year": [], "genre": [], "director": [], "company": []}
-#filters["year"] = [int(v) for v in input().split(",")]
-#filters["genre"] = [s for s in input().split(",") if s != ""]
-#print(get_candidates(ctx, filters))
+def apply_filter(fctx, row_ids, ffilter):
+    retrieve_func = retrieve_posting_broad if ffilter.is_broad else retrieve_posting
+    
+    result = set(row_ids)
+    if ffilter.genres_wl:
+        genre_wl_candidates = retrieve_func(fctx.genres_index, ffilter.genres_wl)
+        result &= genre_wl_candidates
+    if ffilter.genres_bl:
+        genre_bl_candidates = retrieve_posting_broad(fctx.genres_index, ffilter.genres_bl)
+        result  -= genre_bl_candidates
+    if ffilter.years:
+        year_candidates = retrieve_posting_broad(fctx.years_index, ffilter.years)
+        result &= year_candidates
+    if ffilter.productions:
+        production_candidates = retrieve_func(fctx.productions_index, ffilter.productions)
+        result &= production_candidates
+    if ffilter.directors:
+        director_candidates = retrieve_posting_broad(fctx.directors_index, ffilter.directors)
+        result &= director_candidates
+    if ffilter.cast:
+        cast_candidates = retrieve_posting_broad(fctx.cast_index, ffilter.cast)
+        result &= cast_candidates
+
+    return result
+
+
+DBI_init()
+movies = DBI_get_full()
+fctx = movies_to_fcxt(movies)
+ffilter = Ffilter()
+ffilter.genres_wl = ["action", "adventure", "comedy"]
+ffilter.years = [2015]
+print(apply_filter(fctx, [i for i in range(len(movies))], ffilter))

@@ -168,14 +168,15 @@ def _expand_query(query_tokens):
 
 def bm25_search(ctx, query, k=10):
     query_tokens = _tokenize_query(ctx, _normalize(query))
-    if len(query_tokens) == 0: return []
+    if len(query_tokens) == 0: return [], []
     best_top_k_idx = [0]
+    best_top_k_scores = [-1]
     for query in _expand_query(query_tokens):
         scores = get_scores(query, ctx.scores_index, ctx.N)
         top_k_idx = get_top_k_idx(scores, k, -1)
-        if scores[top_k_idx[0]] > scores[best_top_k_idx[0]]:
+        if scores[top_k_idx[0]] > best_top_k_scores[best_top_k_idx[0]]:
             best_top_k_idx = top_k_idx
-    best_top_k_scores = [scores[idx] for idx in best_top_k_idx]
+            best_top_k_scores = [scores[idx] for idx in best_top_k_idx]
     return best_top_k_idx, best_top_k_scores
 
 def bm25_init(corpus, k1=1.2, b=0.75, delta=0.5):

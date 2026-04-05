@@ -14,18 +14,18 @@ def init():
 bm25_ctx, fctx = init()
 
 movies = get_full()
-candidates, relevance = bm25_search(bm25_ctx, "lette to julia")
+candidates, relevance = bm25_search(bm25_ctx, "pulp fiction")
 
 mfilter = MovieFilter()
-mfilter.genres_wl = ["action", "comedy"]
-mfilter.years = [2010]
+#mfilter.genres_wl = ["action", "comedy"]
+#mfilter.years = [2010]
 
-candidates = apply_filter(fctx, candidates, mfilter)
+#candidates = apply_filter(fctx, candidates, mfilter)
 
-data = [movies[mid]["popularity"] for mid in candidates]
-candidates = sort(list(candidates), data, True)
+#data = [movies[mid]["re"] for mid in candidates]
+candidates = sort(list(candidates), relevance, True)
 
 for cand_id in candidates[:10]:
     movie = movies[cand_id]
-    print(movie["title"], movie["rating"], movie["popularity"], movie["director"], movie["cast"], movie["production_companies"], movie["release_year"])
+    print(movie["title"])
 

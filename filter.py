@@ -1,8 +1,6 @@
 from dataclasses import dataclass, field
 from collections import defaultdict
 from typing import Dict
-import sqlite3
-from database_interface import DBI_get_full, DBI_init
 
 @dataclass
 class FilterContext:
@@ -72,12 +70,3 @@ def apply_filter(fctx, row_ids, ffilter):
         result &= cast_candidates
 
     return result
-
-
-DBI_init()
-movies = DBI_get_full()
-fctx = movies_to_fcxt(movies)
-ffilter = Ffilter()
-ffilter.genres_wl = ["action", "adventure", "comedy"]
-ffilter.years = [2015]
-print(apply_filter(fctx, [i for i in range(len(movies))], ffilter))

@@ -10,9 +10,9 @@ def DBI_init():
     con.row_factory = sqlite3.Row
     cur = con.cursor()
 
-def get_column(col):
-    cur.execute(f"SELECT {col} FROM movies")
-    return [row[col] for row in cur]
+def get_column(column):
+    cur.execute(f"SELECT {column} FROM movies")
+    return [row[column] for row in cur]
 
 def get_columns(columns):
     cur.execute(f"SELECT {columns} FROM movies")

@@ -11,7 +11,7 @@ class FilterContext:
     cast_index: Dict = field(default_factory=lambda: defaultdict(list))
 
 @dataclass
-class Ffilter:
+class MovieFilter:
     genres_wl: list = None
     is_broad: bool = False
     genres_bl: list = None
@@ -20,17 +20,17 @@ class Ffilter:
     directors: list = None
     cast: list = None
 
-def movies_to_fcxt(movies):
+def movies_to_fctx(movies, separator="|"):
     fctx = FilterContext()
     for movie in movies:
         movie_id = movie["id"]
-        for genre in movie["genres"].lower().split("|"):
+        for genre in movie["genres"].lower().split(separator):
             fctx.genres_index[genre].append(movie_id)
         fctx.years_index[int(movie["release_year"])].append(movie_id)
-        for production in movie["production_companies"].lower().split("|"):
+        for production in movie["production_companies"].lower().split(separator):
             fctx.productions_index[production].append(movie_id)
         fctx.directors_index[movie["director"].lower()].append(movie_id)
-        for actor in movie["cast"].lower().split("|"):
+        for actor in movie["cast"].lower().split(separator):
             fctx.cast_index[actor].append(movie_id)
     return fctx
 
@@ -46,27 +46,27 @@ def retrieve_posting_broad(index, tags):
         result |= set(index[tag])
     return result
 
-def apply_filter(fctx, row_ids, ffilter):
-    retrieve_func = retrieve_posting_broad if ffilter.is_broad else retrieve_posting
+def apply_filter(fctx, row_ids, mfilter):
+    retrieve_func = retrieve_posting_broad if mfilter.is_broad else retrieve_posting
     
     result = set(row_ids)
-    if ffilter.genres_wl:
-        genre_wl_candidates = retrieve_func(fctx.genres_index, ffilter.genres_wl)
+    if mfilter.genres_wl:
+        genre_wl_candidates = retrieve_func(fctx.genres_index, mfilter.genres_wl)
         result &= genre_wl_candidates
-    if ffilter.genres_bl:
-        genre_bl_candidates = retrieve_posting_broad(fctx.genres_index, ffilter.genres_bl)
+    if mfilter.genres_bl:
+        genre_bl_candidates = retrieve_posting_broad(fctx.genres_index, mfilter.genres_bl)
         result  -= genre_bl_candidates
-    if ffilter.years:
-        year_candidates = retrieve_posting_broad(fctx.years_index, ffilter.years)
+    if mfilter.years:
+        year_candidates = retrieve_posting_broad(fctx.years_index, mfilter.years)
         result &= year_candidates
-    if ffilter.productions:
-        production_candidates = retrieve_func(fctx.productions_index, ffilter.productions)
+    if mfilter.productions:
+        production_candidates = retrieve_func(fctx.productions_index, mfilter.productions)
         result &= production_candidates
-    if ffilter.directors:
-        director_candidates = retrieve_posting_broad(fctx.directors_index, ffilter.directors)
+    if mfilter.directors:
+        director_candidates = retrieve_posting_broad(fctx.directors_index, mfilter.directors)
         result &= director_candidates
-    if ffilter.cast:
-        cast_candidates = retrieve_posting_broad(fctx.cast_index, ffilter.cast)
+    if mfilter.cast:
+        cast_candidates = retrieve_posting_broad(fctx.cast_index, mfilter.cast)
         result &= cast_candidates
 
     return result

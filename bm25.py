@@ -4,8 +4,6 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Tuple, Sequence
 import numpy as np
 
-from filters import *
-
 @dataclass
 class Context:
     N: int = 0
@@ -76,10 +74,7 @@ def _build_vocab_trig_index(vocab: Dict[str,int]):
 def get_top_k_idx(arr, k, asc=1):
     arr_np = np.array(arr)
     top_k_idx_unsorted = np.argpartition(arr_np, -k)[-k:]
-    top_k_val_unsorted = arr_np[top_k_idx_unsorted]
-    sort_k_idx = np.argsort(top_k_val_unsorted)
-    top_k_idx_sorted = top_k_idx_unsorted[sort_k_idx][::asc]
-    return top_k_idx_sorted
+    return top_k_idx_unsorted
 
 def _find_closest(ctx: Context, word: str, t=0.3, k=15):
     tokens = []
@@ -180,10 +175,8 @@ def bm25_search(ctx, query, k=10):
         top_k_idx = get_top_k_idx(scores, k, -1)
         if scores[top_k_idx[0]] > scores[best_top_k_idx[0]]:
             best_top_k_idx = top_k_idx
-    best_top_k = []
-    for idx in best_top_k_idx:
-        best_top_k.append((idx, scores[idx]))
-    return best_top_k
+    best_top_k_scores = [scores[idx] for idx in best_top_k_idx]
+    return best_top_k_idx, best_top_k_scores
 
 def bm25_init(corpus, k1=1.2, b=0.75, delta=0.5):
     ctx = Context()
@@ -199,17 +192,3 @@ def bm25_init(corpus, k1=1.2, b=0.75, delta=0.5):
     ctx.scores_index = _build_scores_index(vocab_size, corpus_tokens, idf_array, avgdl, k1, b, delta)
 
     return ctx
-
-#con = sqlite3.connect("movies.db")
-#con.row_factory = sqlite3.Row
-#cur = con.cursor()
-#cur.execute("SELECT Title FROM movies;")
-#corpus = [row["Title"] for row in cur]
-#
-#ctx = bm25_init(corpus)
-#while True:
-#    query = input()
-#    top_k = bm25_search(ctx, query)
-#    for docid, score in top_k:
-#        print(" ", corpus[docid], score)
-#    print()

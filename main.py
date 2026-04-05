@@ -1,45 +1,31 @@
-from database_interface import DBI_init, DBI_get_full, DBI_get_col, DBI_close
+from DBI import DBI_init, get_full, get_column, DBI_close
 from bm25 import bm25_init, bm25_search
-from filters import filters_init, filters_frame, get_candidates
+from filtering import movies_to_fctx, apply_filter, MovieFilter
 from sorting import sort
 
 def init():
     DBI_init()
-    titles = DBI_get_col("title")
+    titles = get_column("title")
     bm25_ctx = bm25_init(titles)
-    corpus = DBI_get_full()
-    filters_ctx = filters_init(corpus)
-    return bm25_ctx, filters_ctx
+    movies = get_full()
+    fctx = movies_to_fctx(movies)
+    return bm25_ctx, fctx
 
-def make_filter(text):
-    normalized = text.lower()
-    return [s for s in normalized.split(",") if s != ""]
+bm25_ctx, fctx = init()
 
-def search(bm25_ctx, filters_ctx):
-    query = input("Text: ")
-    print("Filters")
-    filters = filters_frame()
-    filters["year"] = [int(x) for x in make_filter(input("Year: ").replace(" ", ""))]
-    filters["genre"] = [x.capitalize() for x in make_filter(input("Genres: ").replace(" ", ""))]
-    filters["director"] = [input("Director: ")]
-    filters["production_companies"] = make_filter(input("Productions: "))
-    order_opt = input("Order by: ").lower().replace(" ", "")
-    order = input("Order: ").lower().replace(" ", "") == "desc"
+movies = get_full()
+candidates, relevance = bm25_search(bm25_ctx, "lette to julia")
 
-    top_k = [idx for idx, _ in bm25_search(bm25_ctx, query)]
-    filter_cnds = get_candidates(filters_ctx, filters)
-    
-    if len(top_k) > 0 and top_k[0] > 0:
-        final = [x for x in top_k if x in filter_cnds]
-    else:
-        final = filter_cnds
+mfilter = MovieFilter()
+mfilter.genres_wl = ["action", "comedy"]
+mfilter.years = [2010]
 
-    final = list(sort(final, corpus, order_opt, order))
+candidates = apply_filter(fctx, candidates, mfilter)
 
-    for docid in final[:10]:
-        print(" ", corpus[docid]["title"])
+data = [movies[mid]["popularity"] for mid in candidates]
+candidates = sort(list(candidates), data, True)
 
-bm25_ctx, filters_ctx = init()
-corpus = DBI_get_full()
-search(bm25_ctx, filters_ctx)
+for cand_id in candidates[:10]:
+    movie = movies[cand_id]
+    print(movie["title"], movie["rating"], movie["popularity"], movie["director"], movie["cast"], movie["production_companies"], movie["release_year"])
 

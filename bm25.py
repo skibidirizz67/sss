@@ -74,6 +74,7 @@ def _build_vocab_trig_index(vocab: Dict[str,int]):
 def get_top_k_idx(arr, k, asc=1):
     arr_np = np.array(arr)
     top_k_idx_unsorted = np.argpartition(arr_np, -k)[-k:]
+    top_k_idx_unsorted = [i for i in top_k_idx_unsorted if arr[i] != 0]
     return top_k_idx_unsorted
 
 def _find_closest(ctx: Context, word: str, t=0.3, k=15):

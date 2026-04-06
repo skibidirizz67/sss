@@ -34,6 +34,9 @@ def movies_to_fctx(movies, separator="|"):
             fctx.cast_index[actor].append(movie_id)
     return fctx
 
+def compose_mfilter(genres_wl, is_broad, genres_bl, years, productions, directors, cast):
+    return MovieFilter(genres_wl, is_broad, genres_bl, years, productions, directors, cast)
+
 def retrieve_posting(index, tags):
     result = set(index[tags[0]])
     for tag in tags[1:]:
@@ -69,4 +72,4 @@ def apply_filter(fctx, row_ids, mfilter):
         cast_candidates = retrieve_posting_broad(fctx.cast_index, mfilter.cast)
         result &= cast_candidates
 
-    return result
+    return list(result)

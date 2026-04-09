@@ -22,7 +22,7 @@ class MovieFilter:
 
 def movies_to_fctx(movies, separator="|"):
     fctx = FilterContext()
-    for movie in movies:
+    for key, movie in movies.items():
         movie_id = movie["id"]
         for genre in movie["genres"].lower().split(separator):
             fctx.genres_index[genre].append(movie_id)

@@ -20,7 +20,7 @@ def get_columns(columns):
 
 def get_full():
     cur.execute("SELECT * FROM movies")
-    return cur.fetchall()
+    return {row["id"]: row for row in cur}
 
 def DBI_close():
     con.close()

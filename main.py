@@ -7,13 +7,13 @@ movies = get_full()
 SI_init()
 
 query = SearchQuery()
-query.query = "godfather"
+query.query = "the godfahte"
 query.sort_option = "relevance"
 query.is_desc = True
 result = search(query)
 
 def print_movies(movie_ids):
     for mid in movie_ids:
-        print(movies[mid]["title"])
+        print(movies[mid]["title"], movies[mid]["rating"], movies[mid]["genres"])
 
-print_movies(result)
+print_movies(result[0:10])

@@ -35,7 +35,7 @@ def SI_init(k_=10):
     bm25_ctx = bm25_init(titles)
     fctx = movies_to_fctx(movies)
     N = len(movies)
-    default_candidates = [i for i in range(N)]
+    default_candidates = [i for i in range(1, N)]
 
 def search(query):
     candidates, relevance = None, None
@@ -45,16 +45,16 @@ def search(query):
     else:
         candidates = default_candidates
 
-    mfilter = compose_mfilter(
-        query.genres_wl,
-        query.is_broad,
-        query.genres_bl,
-        query.years,
-        query.productions,
-        query.directors,
-        query.cast
-    )
-    candidates = apply_filter(fctx, candidates, mfilter)
+    #mfilter = compose_mfilter(
+    #    query.genres_wl,
+    #    query.is_broad,
+    #    query.genres_bl,
+    #    query.years,
+    #    query.productions,
+    #    query.directors,
+    #    query.cast
+    #)
+    #candidates = apply_filter(fctx, candidates, mfilter)
 
     if query.sort_option:
         if query.sort_option == "relevance":

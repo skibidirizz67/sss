@@ -71,7 +71,7 @@ def _build_vocab_trig_index(vocab: Dict[str,int]):
             vocab_trig_index[trigram].append(term_id)
     return vocab_trig_index
 
-def get_top_k_idx(arr, k, asc=1):
+def get_top_k_idx(arr, k):
     arr_np = np.array(arr)
     top_k_idx_unsorted = np.argpartition(arr_np, -k)[-k:]
     top_k_idx_unsorted = [i for i in top_k_idx_unsorted if arr[i] != 0]
@@ -91,7 +91,7 @@ def _find_closest(ctx: Context, word: str, t=0.3, k=15):
                 dists.append(dist / l)
     if len(dists) == 0: return []
     if len(dists) < k: k = len(dists)
-    top_k_idx = get_top_k_idx(dists, k, 1)
+    top_k_idx = get_top_k_idx(dists, k)
     top_k = []
     for idx in top_k_idx:
         top_k.append(tokens[idx])
@@ -176,7 +176,7 @@ def bm25_search(ctx, query, k=10):
     for query in _expand_query(query_tokens):
         scores = get_scores(query, ctx.scores_index, ctx.N)
         scores_sum = sum(scores)
-        top_k_idx = get_top_k_idx(scores, k, -1)
+        top_k_idx = get_top_k_idx(scores, k)
         if scores_sum > best_top_k_scores_sum:
             best_top_k_idx = top_k_idx
             best_top_k_scores = [scores[idx] for idx in best_top_k_idx]
